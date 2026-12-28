@@ -1,0 +1,14 @@
+{
+  "name": "@entropydrop/pets",
+  "private": true,
+  "version": "1.0.0",
+  "license": "AGPL-3.0-only",
+  "scripts": {
+    "build:mac": "bash desktop_pet/build.sh",
+    "build:ios": "bash ios/build.sh",
+    "build:android": "bash android/build.sh",
+    "build:windows": "npm --prefix windows run build",
+    "test": "node --test windows/test/*.test.cjs",
+    "test:native": "bash desktop_pet/tests/run.sh"
+  }
+}

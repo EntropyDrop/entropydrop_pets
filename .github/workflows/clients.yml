@@ -1,0 +1,181 @@
+name: EntropyDrop Pets
+
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+    paths-ignore: ['**/*.md']
+  pull_request:
+    paths-ignore: ['**/*.md']
+  workflow_dispatch:
+    inputs:
+      frontend_sha:
+        description: Optional full commit SHA to test instead of frontend.lock
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: clients-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+jobs:
+  web:
+    name: Test and freeze frontend
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Select immutable frontend revision
+        id: source
+        env:
+          OVERRIDE: ${{ inputs.frontend_sha }}
+        run: |
+          sha="${OVERRIDE:-$(cat frontend.lock)}"
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "Frontend commit [$sha](https://github.com/EntropyDrop/entropydrop_frontend/commit/$sha)" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/checkout@v5
+        with:
+          repository: EntropyDrop/entropydrop_frontend
+          ref: ${{ steps.source.outputs.sha }}
+          path: frontend
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Build without site dependencies
+        working-directory: frontend
+        run: |
+          npm ci --prefix packages/voxel-pet
+          npm ci --prefix apps/pet-native
+          npm run test:pet:core
+          npm run build:pet-native
+          npm test --prefix apps/pet-native
+      - name: Verify manifest and record digest
+        run: |
+          python3 scripts/web.py --check frontend/apps/pet-native/dist
+          sha256sum frontend/apps/pet-native/dist/manifest.json >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pet-web
+          path: frontend/apps/pet-native/dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  apple:
+    name: ${{ matrix.platform }}
+    needs: web
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [macOS, iOS]
+    runs-on: macos-26
+    timeout-minutes: 20
+    env:
+      PET_WEB_DIR: ${{ github.workspace }}/web
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: pet-web
+          path: web
+      - name: Build universal macOS application and run trajectory tests
+        if: matrix.platform == 'macOS'
+        run: |
+          MAC_ARCHS="arm64 x86_64" bash desktop_pet/build.sh
+          app=desktop_pet/build/EntropyDropPets.app
+          lipo "$app/Contents/MacOS/EntropyDropPets" -verify_arch arm64 x86_64
+          bash desktop_pet/tests/launch.sh --native-only
+          swiftc -O -swift-version 5 desktop_pet/macos/FetchRound.swift desktop_pet/tests/FetchTests.swift -o "$RUNNER_TEMP/fetch"
+          "$RUNNER_TEMP/fetch"
+          mkdir -p release
+          ditto -c -k --keepParent "$app" release/EntropyDropPets-macOS-universal.zip
+      - name: Build iPhone and iOS Simulator applications
+        if: matrix.platform == 'iOS'
+        run: |
+          bash ios/build.sh
+          mkdir -p release
+          cp ios/build/EntropyDropPets-*.zip release/
+      - name: Launch a fresh iPhone Simulator and check persistence after restart
+        if: matrix.platform == 'iOS'
+        run: |
+          bash ios/smoke.sh
+          cp ios/build/iPhone.png release/
+      - uses: actions/upload-artifact@v7
+        with:
+          name: EntropyDropPets-${{ matrix.platform }}
+          path: release/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+  android:
+    name: Android APK
+    needs: web
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: pet-web
+          path: web
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Build and verify test-signed APK
+        env:
+          PET_WEB_DIR: ${{ github.workspace }}/web
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;35.0.0"
+          bash android/build.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: EntropyDropPets-Android
+          path: android/build/EntropyDropPets-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
+  windows:
+    name: Windows x64
+    needs: web
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: pet-web
+          path: web
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: npm ci --prefix windows --ignore-scripts
+      - run: npm --prefix windows test
+      - run: npm --prefix windows run build
+        env:
+          PET_WEB_DIR: ${{ github.workspace }}/web
+      - name: Launch installed runtime and verify editor bridge and WebGL projection
+        run: |
+          $client = Start-Process -FilePath "windows/build/EntropyDropPets-win32-x64/EntropyDropPets.exe" -ArgumentList "--smoke-test" -Wait -PassThru
+          if ($client.ExitCode -ne 0) { throw "Smoke test failed ($($client.ExitCode))" }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: EntropyDropPets-Windows-x64
+          path: windows/build/EntropyDropPets-win32-x64/
+          if-no-files-found: error
+          retention-days: 14

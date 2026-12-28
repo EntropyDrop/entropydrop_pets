@@ -1,0 +1,36 @@
+node_modules/
+dist/
+.DS_Store
+desktop_pet/build/
+desktop_pet/*.app
+/android/build/
+/ios/build/
+/windows/build/
+/release/
+
+# Local credentials and signing material
+.env
+.env.*
+!.env.example
+.npmrc
+local.properties
+keystore.properties
+*.key
+*.pem
+*.p8
+*.pfx
+*.keystore
+*.jks
+*.p12
+*.mobileprovision
+*.provisionprofile
+
+# Local photo experiments and Git backups
+/photo_lab/
+*.bundle
+
+*.xcuserstate
+xcuserdata/
+__pycache__/
+/ios/Resources/
+/build/
