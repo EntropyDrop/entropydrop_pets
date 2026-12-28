@@ -140,6 +140,13 @@ jobs:
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;35.0.0"
           bash android/build.sh
+      - name: Check Android package identity and bundled license
+        run: |
+          apk=android/build/EntropyDropPets-debug.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" > "$RUNNER_TEMP/badging"
+          grep -F "package: name='com.entropydrop.pets'" "$RUNNER_TEMP/badging"
+          grep -Fx "application-label:'EntropyDrop Pets'" "$RUNNER_TEMP/badging"
+          unzip -p "$apk" assets/LICENSE | cmp LICENSE -
       - uses: actions/upload-artifact@v7
         with:
           name: EntropyDropPets-Android
@@ -169,6 +176,15 @@ jobs:
       - run: npm --prefix windows run build
         env:
           PET_WEB_DIR: ${{ github.workspace }}/web
+      - name: Check Windows product name and bundled license
+        shell: pwsh
+        run: |
+          $dir = "windows/build/EntropyDropPets-win32-x64"
+          $exe = Get-Item "$dir/EntropyDropPets.exe"
+          if ($exe.VersionInfo.ProductName -ne "EntropyDrop Pets") { throw "Unexpected Windows product name" }
+          if ((Get-FileHash "$dir/resources/LICENSE").Hash -ne (Get-FileHash LICENSE).Hash) {
+            throw "The packaged license differs from LICENSE"
+          }
       - name: Launch installed runtime and verify editor bridge and WebGL projection
         run: |
           $client = Start-Process -FilePath "windows/build/EntropyDropPets-win32-x64/EntropyDropPets.exe" -ArgumentList "--smoke-test" -Wait -PassThru

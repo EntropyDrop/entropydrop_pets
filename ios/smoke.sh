@@ -15,6 +15,7 @@ trap cleanup EXIT
 ditto -x -k build/EntropyDropPets-iOS-Simulator.zip "$stage"
 app="$stage/EntropyDropPets.app"
 bundle="$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")"
+test "$bundle" = com.entropydrop.pets
 codesign --verify --strict "$app"
 model="$(xcrun simctl list devices available --json | python3 -c '
 import json, sys
