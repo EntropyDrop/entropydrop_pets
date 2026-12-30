@@ -42,7 +42,7 @@ export function screen(name) {
   return data
 }
 
-function configure(gpu) {
+function configure(gpu, softwareTest) {
   const abi = process.arch === 'arm64' ? 'arm64-v8a' : 'x86_64'
   const tag = ['google_apis', 'google_apis_playstore'].find(t =>
     existsSync(join(sdk, 'system-images/android-36', t, abi, 'system.img')))
@@ -52,12 +52,14 @@ function configure(gpu) {
   mkdirSync(avd, { recursive: true })
   writeFileSync(join(avdHome, 'PetsTest.ini'), 'avd.ini.encoding=UTF-8\npath=' + avd + '\ntarget=android-36\n')
   if (existsSync(join(avd, 'config.ini'))) return
+  // Keep the same dp viewport while cutting software-rendered pixels by 75%.
+  const scale = softwareTest ? 1 : 2
   const settings = {
     AvdId: 'PetsTest', 'abi.type': abi, 'PlayStore.enabled': tag.endsWith('playstore'),
     'avd.ini.displayname': 'PetsTest', 'disk.dataPartition.size': '6G',
-    'hw.cpu.arch': abi === 'arm64-v8a' ? 'arm64' : abi, 'hw.cpu.ncore': 4,
+    'hw.cpu.arch': abi === 'arm64-v8a' ? 'arm64' : abi, 'hw.cpu.ncore': softwareTest ? 2 : 4,
     'hw.gpu.enabled': 'yes', 'hw.gpu.mode': gpu, 'hw.keyboard': 'yes',
-    'hw.lcd.width': 824, 'hw.lcd.height': 1830, 'hw.lcd.density': 320,
+    'hw.lcd.width': 412 * scale, 'hw.lcd.height': softwareTest ? 916 : 1830, 'hw.lcd.density': 160 * scale,
     'hw.mainKeys': 'no', 'hw.ramSize': 2048, 'hw.sdCard': 'no',
     'hw.audioInput': 'no', 'hw.camera.back': 'none', 'hw.camera.front': 'none',
     'image.sysdir.1': 'system-images/android-36/' + tag + '/' + abi + '/',
@@ -102,8 +104,9 @@ function install() {
 }
 
 export async function startDevice(test, cleanup) {
-  const gpu = process.env.PET_ANDROID_GPU || (process.platform === 'darwin' ? 'host' : 'swiftshader_indirect')
-  configure(gpu)
+  const gpu = process.env.PET_ANDROID_GPU || (process.platform === 'darwin' ? 'host' : 'swiftshader')
+  const softwareTest = test && gpu === 'swiftshader'
+  configure(gpu, softwareTest)
   execFileSync(adbPath, ['start-server'])
   const present = () => execFileSync(adbPath, ['devices'], { encoding: 'utf8' }).includes(serial + '\t')
   if (!present()) {
@@ -113,7 +116,9 @@ export async function startDevice(test, cleanup) {
     const log = openSync(join(output, 'emulator.log'), 'w')
     const emulator = spawn(join(tools, 'emulator'), [
       '-avd', 'PetsTest', '-port', '5570', '-no-snapshot', '-no-boot-anim', '-no-audio', '-no-metrics',
-      '-gpu', gpu, ...(test ? ['-no-window'] : []), ...(temporary ? ['-read-only'] : []),
+      // Use GLES for the system WebView on software-only runners.
+      '-gpu', gpu, ...(softwareTest ? ['-feature', '-Vulkan'] : []),
+      ...(test ? ['-no-window'] : []), ...(temporary ? ['-read-only'] : []),
     ], {
       env: { ...process.env, ANDROID_HOME: sdk, ANDROID_AVD_HOME: avdHome },
       stdio: ['ignore', log, log],

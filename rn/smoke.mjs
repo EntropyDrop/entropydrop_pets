@@ -53,15 +53,16 @@ async function inspect(action) {
   let socket
   try {
     const currentTab = async () => {
-      const response = await fetch('http://127.0.0.1:' + port + '/json/list', { signal: AbortSignal.timeout(3000) })
+      const response = await fetch('http://127.0.0.1:' + port + '/json/list', { signal: AbortSignal.timeout(15000) })
       return (await response.json()).find(t => t.url === editor)
     }
     const tab = await waitFor(editor, currentTab)
+    console.log('Connecting to Android WebView in process', pid)
     socket = new WebSocket(tab.webSocketDebuggerUrl)
-    await once(socket, 'open', { signal: AbortSignal.timeout(5000) })
+    await once(socket, 'open', { signal: AbortSignal.timeout(20000) })
     let id = 0
     async function evaluate(expression) {
-      const signal = AbortSignal.timeout(8000)
+      const signal = AbortSignal.timeout(45000)
       socket.send(JSON.stringify({ id: ++id, method: 'Runtime.evaluate',
         params: { expression, awaitPromise: true, returnByValue: true } }))
       while (true) {
@@ -72,7 +73,7 @@ async function inspect(action) {
         return reply.result.result.value
       }
     }
-    const wait = expression => waitFor(expression, () => evaluate(expression))
+    const wait = expression => waitFor(expression, () => evaluate(expression), 45000)
     const query = selector => 'document.querySelector(' + JSON.stringify(selector) + ')'
     // Read CSS geometry over CDP. Send the touch through Android's input system.
     const rect = async selector => {
@@ -102,7 +103,7 @@ async function inspect(action) {
       const y = Math.round(box.y + box.height / 2)
       console.log('Android tap', selector, x, y)
       tap(x, y)
-      await waitFor('Android tap on ' + selector, () => evaluate('window.tapReceived'), 5000)
+      await waitFor('Android tap on ' + selector, () => evaluate('window.tapReceived'), 15000)
     }
     await wait('!!window.ReactNativeWebView && !!window.voxelPetReply && !!document.querySelector(".pet-workshop")')
     if (!action) {
