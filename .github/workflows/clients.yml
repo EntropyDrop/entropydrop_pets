@@ -97,6 +97,8 @@ jobs:
       - run: npm run android:setup
       - run: npm run test:android
         env:
+          PET_ANDROID_GPU: lavapipe
+          LP_NUM_THREADS: '2'
           PET_WEB_DIR: ${{ github.workspace }}/web
       - uses: actions/upload-artifact@v7
         if: always()

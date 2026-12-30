@@ -135,12 +135,16 @@ async function inspect(action) {
     }
     try { return await action({ pid, wait, press, rect, saved }) }
     catch (error) {
-      console.error('WebView receipts:', await evaluate('window.receipts').catch(() => null))
+      if (error.name !== 'AbortError' && socket.readyState === WebSocket.OPEN) {
+        console.error('WebView receipts:', await evaluate('window.receipts').catch(() => null))
+      }
       throw error
     }
   } finally {
     socket?.close()
-    adb('forward', '--remove', 'tcp:' + port)
+    // ADB drops the forwarding rule if the device disappears. Keep the original error.
+    try { adb('forward', '--remove', 'tcp:' + port) }
+    catch (error) { console.warn(error.message) }
   }
 }
 

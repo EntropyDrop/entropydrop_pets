@@ -105,7 +105,7 @@ function install() {
 
 export async function startDevice(test, cleanup) {
   const gpu = process.env.PET_ANDROID_GPU || (process.platform === 'darwin' ? 'host' : 'swiftshader')
-  const softwareTest = test && gpu === 'swiftshader'
+  const softwareTest = test && ['swiftshader', 'lavapipe'].includes(gpu)
   configure(gpu, softwareTest)
   execFileSync(adbPath, ['start-server'])
   const present = () => execFileSync(adbPath, ['devices'], { encoding: 'utf8' }).includes(serial + '\t')
@@ -124,7 +124,11 @@ export async function startDevice(test, cleanup) {
       stdio: ['ignore', log, log],
     })
     closeSync(log)
-    cleanup.push(() => emulator.kill())
+    let stopping = false
+    emulator.on('exit', (code, signal) => {
+      if (!stopping) console.error('Emulator exited during the run', signal || code)
+    })
+    cleanup.push(() => { stopping = true; emulator.kill() })
     await waitFor('Android boot', () => {
       if (emulator.exitCode !== null || emulator.signalCode) throw Error('AVD failed. See ' + output + '/emulator.log')
       if (!present()) return false
