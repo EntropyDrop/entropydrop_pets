@@ -1,0 +1,22 @@
+{
+  "name": "@entropydrop/pets-android-dev",
+  "private": true,
+  "version": "1.0.0",
+  "license": "AGPL-3.0-only",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "dependencies": {
+    "expo": "55.0.32",
+    "expo-file-system": "55.0.26",
+    "react": "19.2.0",
+    "react-native": "0.83.10",
+    "react-native-safe-area-context": "5.6.2",
+    "react-native-webview": "13.16.0"
+  },
+  "devDependencies": {
+    "babel-preset-expo": "55.0.25",
+    "pngjs": "7.0.0"
+  },
+  "main": "index.js"
+}

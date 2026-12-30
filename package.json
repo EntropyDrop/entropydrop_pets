@@ -4,6 +4,9 @@
   "version": "1.0.0",
   "license": "AGPL-3.0-only",
   "scripts": {
+    "android:setup": "npm ci --prefix rn --ignore-scripts",
+    "dev:android": "node rn/run.mjs open",
+    "test:android": "node rn/run.mjs test",
     "build:mac": "bash desktop_pet/build.sh",
     "build:ios": "bash ios/build.sh",
     "build:android": "bash android/build.sh",

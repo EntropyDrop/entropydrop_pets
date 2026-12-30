@@ -1,0 +1,9 @@
+{
+  "expo": {
+    "name": "EntropyDrop Pets Dev",
+    "slug": "entropydrop-pets-dev",
+    "version": "1.0.0",
+    "platforms": ["android"],
+    "android": { "package": "com.entropydrop.pets.dev" }
+  }
+}

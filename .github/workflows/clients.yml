@@ -13,6 +13,10 @@ on:
         description: Optional full commit SHA to test instead of frontend.lock
         type: string
         required: false
+      include_ios:
+        description: Include the paused iOS build and its simulator checks
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -68,13 +72,50 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  android-workshop:
+    name: React Native WebView on Android 16
+    needs: web
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: pet-web
+          path: web
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Prepare Android Emulator and KVM
+        run: |
+          sudo chgrp "$(id -gn)" /dev/kvm
+          sudo chmod g+rw /dev/kvm
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "emulator" "system-images;android-36;google_apis;x86_64"
+      - run: npm run android:setup
+      - run: npm run test:android
+        env:
+          PET_WEB_DIR: ${{ github.workspace }}/web
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: Android-workshop
+          path: |
+            build/android-test/*.png
+            build/android-test/report.json
+            build/android-test/exports/
+            build/android-test/emulator.log
+          retention-days: 7
+
   apple:
     name: ${{ matrix.platform }}
     needs: web
     strategy:
       fail-fast: false
       matrix:
-        platform: [macOS, iOS]
+        platform: ${{ fromJSON(inputs.include_ios && '["macOS","iOS"]' || '["macOS"]') }}
     runs-on: macos-26
     timeout-minutes: 20
     env:

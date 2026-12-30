@@ -34,3 +34,5 @@ xcuserdata/
 __pycache__/
 /ios/Resources/
 /build/
+/ios/.build/
+/rn/.expo/
